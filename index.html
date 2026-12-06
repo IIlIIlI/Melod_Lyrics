@@ -1,8 +1,8 @@
-<!doctype html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>MELOD 가사</title><style>body{margin:0;background:#101114;color:white;font-family:Arial,sans-serif}.box{max-width:700px;margin:auto;padding:25px 16px}.logo{text-align:center;font-size:30px;font-weight:bold;margin:20px}.sub{text-align:center;color:#999;margin-bottom:25px}.search{display:flex;gap:8px}input{flex:1;padding:15px;border-radius:12px;border:1px solid #333;background:#1b1d21;color:white;font-size:16px}button{padding:0 18px;border:0;border-radius:12px;background:#5865f2;color:white;font-weight:bold}.status{text-align:center;color:#aaa;margin:20px}.song{display:none;background:#1b1d21;border-radius:16px;padding:18px}.title{font-size:22px;font-weight:bold}.artist{color:#aaa;margin-top:6px}.lyrics{white-space:pre-wrap;line-height:1.9;margin-top:25px;font-size:17px}.error{text-align:center;color:#ff7777;margin:20px}.sync-line{font-size:clamp(23px,5vw,36px);font-weight:700;line-height:1.5;color:#555;opacity:.65;padding:12px 0;transition:color .4s,opacity .4s,transform .4s}
+<!doctype html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>MELOD 가사</title><meta name="melod-yt-lyrics-api" content="https://lyrics-api.melod-dashboard.com/lyrics/youtube-music"><style>body{margin:0;background:#101114;color:white;font-family:Arial,sans-serif}.box{max-width:700px;margin:auto;padding:25px 16px}.logo{text-align:center;font-size:30px;font-weight:bold;margin:20px}.sub{text-align:center;color:#999;margin-bottom:25px}.search{display:flex;gap:8px}input{flex:1;padding:15px;border-radius:12px;border:1px solid #333;background:#1b1d21;color:white;font-size:16px}button{padding:0 18px;border:0;border-radius:12px;background:#5865f2;color:white;font-weight:bold}.status{text-align:center;color:#aaa;margin:20px}.song{display:none;background:#1b1d21;border-radius:16px;padding:18px}.title{font-size:22px;font-weight:bold}.artist{color:#aaa;margin-top:6px}.lyrics{white-space:pre-wrap;line-height:1.9;margin-top:25px;font-size:17px}.error{text-align:center;color:#ff7777;margin:20px}.sync-line{font-size:clamp(23px,5vw,36px);font-weight:700;line-height:1.5;color:#555;opacity:.65;padding:12px 0;transition:color .4s,opacity .4s,transform .4s}
 .sync-line.active{color:#fff;opacity:1;transform:scale(1.03)}
 .lyrics:has(.sync-line){padding:35vh 0 45vh}
 html{scroll-behavior:smooth}
-</style></head><body><div class="box"><div class="logo">🎵 MELOD</div><div class="sub">LRCLIB 가사 검색</div><div class="search"><input id="q" placeholder="곡 제목 또는 가수 입력"><button onclick="searchLyrics()">가사 검색</button></div><div id="status" class="status"></div><div id="error" class="error"></div><div id="song" class="song"><div id="title" class="title"></div><div id="artist" class="artist"></div><div id="lyrics" class="lyrics"></div></div></div><script>
+</style></head><body><div class="box"><div class="logo">🎵 MELOD</div><div class="sub">가사 검색</div><div class="search"><input id="q" placeholder="곡 제목 또는 가수 입력"><button onclick="searchLyrics()">가사 검색</button></div><div id="status" class="status"></div><div id="error" class="error"></div><div id="song" class="song"><div id="title" class="title"></div><div id="artist" class="artist"></div><div id="lyrics" class="lyrics"></div></div></div><script>
 const p = new URLSearchParams(location.search);
 const initialQuery = [p.get('artist'),p.get('title')].filter(Boolean).join(' ');
 let requestVersion=0, animation=0;
@@ -43,15 +43,42 @@ async function searchLyrics(){
  const title=fromTrack?(p.get('title')||''):'';
  const artist=fromTrack?(p.get('artist')||''):'';
  try{
-  let records=await getRecords(q);
-  if(q.includes('아이유')){records=records.concat(await getRecords(q.replace(/아이유/g,'IU')));}
-  let selection=chooseLyrics(records,title,artist,duration);
-  if(fromTrack&&title&&(!selection.item||!selection.matched)){
-   records=records.concat(await getRecords(title));selection=chooseLyrics(records,title,artist,duration);
+  let selection = {item:null, matched:false};
+  let lrclibFailed = false;
+  let records = [];
+  try {
+   records = await getRecords(q);
+   selection = chooseLyrics(records,title,artist,duration);
+   for (const alternate of new Set([q.includes('아이유') ? q.replace(/아이유/g,'IU') : '',
+                                    fromTrack && title && (!selection.item || !selection.matched) ? title : ''])) {
+    if (!alternate || alternate === q) continue;
+    try {
+     records = records.concat(await getRecords(alternate));
+     selection = chooseLyrics(records,title,artist,duration);
+    } catch {
+     lrclibFailed = true;
+    }
+   }
+  } catch {
+   lrclibFailed = true;
   }
   if(version!==requestVersion)return;
   const t=selection.item;
-  if(!t){status.textContent='';error.textContent='❌ 제목·가수에 맞는 가사를 찾을 수 없습니다.';return;}
+  if(!t){
+   const yt = await getYouTubeLyrics(title||q,artist,duration,fromTrack?(p.get('v')||''):'');
+   if(version!==requestVersion)return;
+   if(!yt){
+    status.textContent='';
+    error.textContent=lrclibFailed?'❌ 가사를 불러오지 못했습니다. 다시 시도해 주세요.':'❌ 제목·가수에 맞는 가사를 찾을 수 없습니다.';
+    return;
+   }
+   document.getElementById('title').textContent=yt.title||title||q;
+   document.getElementById('artist').textContent=yt.artist||artist||'가수 정보 없음';
+   box.textContent=yt.lyrics;
+   status.textContent='YouTube Music · 일반 가사'+(yt.source&&yt.source!=='YouTube Music'?' · '+yt.source:'');
+   song.style.display='block';
+   return;
+  }
   document.getElementById('title').textContent=t.trackName||'제목 없음';
   document.getElementById('artist').textContent=(t.artistName||'가수 정보 없음')+(duration>0?' · 재생 길이 '+Math.floor(duration/60)+':'+String(Math.floor(duration%60)).padStart(2,'0'):'');
   const lines=parseLrc(t.syncedLyrics);
@@ -77,5 +104,25 @@ async function searchLyrics(){
   song.style.display='block';
  }catch(e){if(version!==requestVersion)return;status.textContent='';error.textContent='❌ 가사를 불러오지 못했습니다. 다시 시도해 주세요.';}
 }
+async function getYouTubeLyrics(title, artist, duration, video) {
+ const endpoint = document.querySelector('meta[name="melod-yt-lyrics-api"]').content.trim();
+ if (!endpoint.startsWith('https://')) return null;
+ const url = new URL(endpoint);
+ for (const [key, value] of Object.entries({title, artist, duration: Math.floor(duration), video})) {
+  url.searchParams.set(key, value);
+ }
+ const controller = new AbortController();
+ const timeout = setTimeout(() => controller.abort(), 11000);
+ try {
+  const response = await fetch(url, {signal: controller.signal, credentials: 'omit', redirect: 'error'});
+  if (response.status === 404) return null;
+  if (!response.ok) throw Error('YouTube Music lookup failed');
+  const result = await response.json();
+  return typeof result.lyrics === 'string' && result.lyrics.trim() ? result : null;
+ } finally {
+  clearTimeout(timeout);
+ }
+}
+
 if(initialQuery){document.getElementById('q').value=initialQuery;searchLyrics();}
 </script></body></html>
