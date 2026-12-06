@@ -44,6 +44,21 @@ function parseLrc(text){
   for(const tag of tags)rows.push({time:Number(tag[1])*60+Number(tag[2]),text});
  }return rows.sort((a,b)=>a.time-b.time);
 }
+function renderSyncedLyrics(lines,{box,status,song,version,duration,provider=''}){
+   for(const line of lines){const div=document.createElement('div');div.className='sync-line';div.textContent=line.text||'♪';box.appendChild(div);}
+   const initialPos=Math.max(0,Number(p.get('pos'))||0),referenceTime=Number(p.get('at'))||Date.now()/1000,isPaused=p.get('paused')==='1';
+   let previousActive=-2;
+   function updateLyrics(){
+    if(version!==requestVersion)return;
+    const seconds=initialPos+(isPaused?0:Math.max(0,Date.now()/1000-referenceTime));
+    status.textContent=(provider?provider+' · ':'')+(duration>0?'✅ 곡 길이 일치(±2초) · ':'')+'⏱ 가사 시간: '+seconds.toFixed(1)+'초';
+    let active=-1;lines.forEach((line,i)=>{if(seconds>=line.time)active=i;});
+    const elements=box.querySelectorAll('.sync-line');elements.forEach((el,i)=>el.classList.toggle('active',i===active));
+    if(active!==previousActive){if(active>=0)elements[active]?.scrollIntoView({behavior:'smooth',block:'center'});previousActive=active;}
+    animation=requestAnimationFrame(updateLyrics);
+   }
+   song.style.display='block';animation=requestAnimationFrame(updateLyrics);
+}
 async function searchLyrics(){
  const q=document.getElementById('q').value.trim();
  const status=document.getElementById('status'),error=document.getElementById('error'),song=document.getElementById('song'),box=document.getElementById('lyrics');
@@ -86,8 +101,13 @@ async function searchLyrics(){
    }
    document.getElementById('title').textContent=yt.title||title||q;
    document.getElementById('artist').textContent=yt.artist||artist||'가수 정보 없음';
-   box.textContent=yt.lyrics;
-   status.textContent='YouTube Music · 일반 가사'+(yt.source&&yt.source!=='YouTube Music'?' · '+yt.source:'');
+   const lines=Array.isArray(yt.lines)?yt.lines.filter(line=>line&&Number.isFinite(line.time)&&line.time>=0&&typeof line.text==='string'):[];
+   if(fromTrack&&duration>0&&lines.length){
+    renderSyncedLyrics(lines,{box,status,song,version,duration,provider:'YouTube Music'});
+   }else{
+    box.textContent=yt.lyrics;
+    status.textContent='시간 정보가 없는 일반 가사입니다. · YouTube Music';
+   }
    song.style.display='block';
    return;
   }
@@ -96,19 +116,7 @@ async function searchLyrics(){
   const lines=parseLrc(t.syncedLyrics);
   // A different-length recording is readable, but must not masquerade as synced.
   if(lines.length&&selection.matched){
-   for(const line of lines){const div=document.createElement('div');div.className='sync-line';div.textContent=line.text||'♪';box.appendChild(div);}
-   const initialPos=Math.max(0,Number(p.get('pos'))||0),referenceTime=Number(p.get('at'))||Date.now()/1000,isPaused=p.get('paused')==='1';
-   let previousActive=-2;
-   function updateLyrics(){
-    if(version!==requestVersion)return;
-    const seconds=initialPos+(isPaused?0:Math.max(0,Date.now()/1000-referenceTime));
-    status.textContent=(duration>0?'✅ 곡 길이 일치(±2초) · ':'')+'⏱ 가사 시간: '+seconds.toFixed(1)+'초';
-    let active=-1;lines.forEach((line,i)=>{if(seconds>=line.time)active=i;});
-    const elements=box.querySelectorAll('.sync-line');elements.forEach((el,i)=>el.classList.toggle('active',i===active));
-    if(active!==previousActive){if(active>=0)elements[active]?.scrollIntoView({behavior:'smooth',block:'center'});previousActive=active;}
-    animation=requestAnimationFrame(updateLyrics);
-   }
-   song.style.display='block';animation=requestAnimationFrame(updateLyrics);
+   renderSyncedLyrics(lines,{box,status,song,version,duration});
   }else{
    box.textContent=t.plainLyrics||lines.map(line=>line.text).join('\n')||'가사가 없습니다.';
    status.textContent=duration>0&&!selection.matched?'⚠️ 같은 길이의 가사가 없어 일반 가사로 표시합니다.':'시간 정보가 없는 일반 가사입니다.';
