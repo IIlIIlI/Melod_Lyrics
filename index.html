@@ -16,6 +16,8 @@ if(labeledTitle&&(!trackArtist||norm(labeledTitle[1])===norm(trackArtist))){
  if(!trackArtist)trackArtist=labeledTitle[1].trim();
  trackTitle=labeledTitle[2].trim();
 }
+// Strip title suffixes only after separating the artist.
+trackTitle=trackTitle.replace(/(?:\s*(?:\([^()]*\)|（[^（）]*）))+\s*$/u,'').trim()||trackTitle;
 const initialQuery=[trackArtist,trackTitle].filter(Boolean).join(trackArtist&&trackTitle?' - ':'');
 let requestVersion=0, animation=0;
 function norm(x){return String(x||'').normalize('NFKC').toLowerCase().replace(/아이유/g,'iu').replace(/[^\p{L}\p{N}]/gu,'');}
