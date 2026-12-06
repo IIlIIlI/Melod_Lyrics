@@ -15,7 +15,7 @@ function stripSearchSuffix(value){
 const rawTitle=cleanLyricsTitle(p.get('title'));
 let trackTitle=rawTitle;
 let trackArtist=stripSearchSuffix(p.get('artist'));
-const labeledTitle=rawTitle.match(/^(.+?)\s+[-–—]\s+(.+)$/u);
+const labeledTitle=rawTitle.match(/^(.+?)\s+[-–—]\s+(.+)$/su);
 if(labeledTitle){
  const labeledArtist=stripSearchSuffix(labeledTitle[1]);
  if(!trackArtist||norm(labeledArtist)===norm(trackArtist)){
@@ -24,7 +24,13 @@ if(labeledTitle){
  }
 }
 trackTitle=stripSearchSuffix(trackTitle);
-const initialQuery=[trackArtist,trackTitle].filter(Boolean).join(trackArtist&&trackTitle?' - ':'');
+const isBssFighting=['부석순','bss'].includes(norm(trackArtist)) &&
+ ['파이팅해야지','fighting'].includes(norm(trackTitle));
+if(isBssFighting){
+ trackArtist='BSS';
+ trackTitle='Fighting';
+}
+const initialQuery=isBssFighting?'BSS Fighting':[trackArtist,trackTitle].filter(Boolean).join(trackArtist&&trackTitle?' - ':'');
 let requestVersion=0, animation=0;
 function norm(x){return String(x||'').normalize('NFKC').toLowerCase().replace(/아이유/g,'iu').replace(/[^\p{L}\p{N}]/gu,'');}
 function similarity(a,b){a=norm(a);b=norm(b);if(!a||!b)return 0;if(a===b)return 1;return a.includes(b)||b.includes(a)?Math.min(a.length,b.length)/Math.max(a.length,b.length):0;}
