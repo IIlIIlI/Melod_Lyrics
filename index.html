@@ -8,27 +8,33 @@ function cleanLyricsTitle(value){
  const title=String(value||'').trim();
  return title.replace(/(?:\s*\[\s*(?:가사|lyrics?)(?:\s*[/|·&]\s*(?:가사|lyrics?))*\s*\])+\s*$/iu,'').trim()||title;
 }
+function stripSearchSuffix(value){
+ const text=String(value||'').trim();
+ return text.replace(/(?:\s*(?:\([^()]*\)|（[^（）]*）))+\s*$/u,'').trim()||text;
+}
 const rawTitle=cleanLyricsTitle(p.get('title'));
 let trackTitle=rawTitle;
-let trackArtist=(p.get('artist')||'').trim();
+let trackArtist=stripSearchSuffix(p.get('artist'));
 const labeledTitle=rawTitle.match(/^(.+?)\s+[-–—]\s+(.+)$/u);
-if(labeledTitle&&(!trackArtist||norm(labeledTitle[1])===norm(trackArtist))){
- if(!trackArtist)trackArtist=labeledTitle[1].trim();
- trackTitle=labeledTitle[2].trim();
+if(labeledTitle){
+ const labeledArtist=stripSearchSuffix(labeledTitle[1]);
+ if(!trackArtist||norm(labeledArtist)===norm(trackArtist)){
+  trackArtist=trackArtist||labeledArtist;
+  trackTitle=labeledTitle[2].trim();
+ }
 }
-// Strip title suffixes only after separating the artist.
-trackTitle=trackTitle.replace(/(?:\s*(?:\([^()]*\)|（[^（）]*）))+\s*$/u,'').trim()||trackTitle;
+trackTitle=stripSearchSuffix(trackTitle);
 const initialQuery=[trackArtist,trackTitle].filter(Boolean).join(trackArtist&&trackTitle?' - ':'');
 let requestVersion=0, animation=0;
 function norm(x){return String(x||'').normalize('NFKC').toLowerCase().replace(/아이유/g,'iu').replace(/[^\p{L}\p{N}]/gu,'');}
 function similarity(a,b){a=norm(a);b=norm(b);if(!a||!b)return 0;if(a===b)return 1;return a.includes(b)||b.includes(a)?Math.min(a.length,b.length)/Math.max(a.length,b.length):0;}
 function chooseLyrics(records,title,artist,duration){
- const candidates=records.filter(t=>t&&typeof t==='object'&&(t.syncedLyrics||t.plainLyrics)&&(!title||similarity(t.trackName,title)>=0.5)&&(!artist||similarity(t.artistName,artist)>=0.8));
+ const candidates=records.filter(t=>t&&typeof t==='object'&&(t.syncedLyrics||t.plainLyrics)&&(!title||similarity(t.trackName,title)>=0.5)&&(!artist||similarity(stripSearchSuffix(t.artistName),artist)>=0.8));
  function rank(t){
   const valid=typeof t.duration==='number'&&Number.isFinite(t.duration)&&t.duration>0;
   const diff=duration>0&&valid?Math.abs(t.duration-duration):Infinity;
   const bucket=duration>0?(diff<0.5?0:diff<=2?1:2):0;
-  return [bucket,-similarity(t.trackName,title),-similarity(t.artistName,artist),t.syncedLyrics?0:1,valid?diff:Infinity];
+  return [bucket,-similarity(t.trackName,title),-similarity(stripSearchSuffix(t.artistName),artist),t.syncedLyrics?0:1,valid?diff:Infinity];
  }
  candidates.sort((a,b)=>{const x=rank(a),y=rank(b);for(let i=0;i<x.length;i++){if(x[i]<y[i])return -1;if(x[i]>y[i])return 1;}return 0;});
  const item=candidates[0];
